@@ -1,0 +1,29 @@
+# Build output
+dist/
+build/
+*.o
+*.app
+.DS_Store
+__pycache__/
+
+# Server settings, secrets and data
+.env
+.env.*
+!.env.example
+report-relay/secrets/*
+!report-relay/secrets/.gitkeep
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+
+# One-off sensor probes and measurements
+/probe/*.swift
+/probe/smc
+/probe/hid
+/probe/probe
+*.csv
+
+# Prepared, not for publishing yet
+/unpublished/

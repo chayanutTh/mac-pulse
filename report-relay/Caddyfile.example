@@ -1,0 +1,7 @@
+# Add to the existing Caddyfile; use the same name as REPORT_HOST.
+reports.example.com {
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy mac-pulse-reports:8080
+}

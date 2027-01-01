@@ -1,0 +1,31 @@
+# Copyright (C) 2027 chayanutTh
+# SPDX-License-Identifier: GPL-3.0-only
+name: mac-pulse-reports
+services:
+  relay:
+    build: .
+    image: mac-pulse-report-relay:${RELAY_VERSION:-1}
+    restart: unless-stopped
+    env_file: .env
+    secrets: [github_token]
+    volumes: [reports:/data]
+    # No published port. Caddy reaches it as mac-pulse-reports:8080 on the shared network.
+    networks:
+      default: {}                     # the way out to GitHub, should the shared network be internal
+      proxy: { aliases: [mac-pulse-reports] }
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.25
+    pids_limit: 64
+    read_only: true
+    tmpfs: [/tmp:size=4m]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "3" } }
+secrets:
+  github_token: { file: ./secrets/github_token }
+volumes:
+  reports: {}
+networks:
+  proxy: { external: true, name: "${PROXY_NETWORK:?set PROXY_NETWORK in .env}" }
