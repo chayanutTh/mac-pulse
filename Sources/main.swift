@@ -45,6 +45,7 @@ func dump(samples: Int) -> Never {
     private var statusItem: NSStatusItem!
     private let glyph = StatusGlyph(frame: .zero)
     private let popover = NSPopover()
+    private var outsideClicks: Any?
     private var activity: NSObjectProtocol?
     private var reportOpened = false
     private var ownTitles = Set<String>()
@@ -64,6 +65,8 @@ func dump(samples: Int) -> Never {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(motionPreferenceChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         motionPreferenceChanged()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(otherAppActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(closePanel), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         // Keep the menu bar figure live: without this App Nap would stretch the one-second timer.
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Live figure in the menu bar")
         #if SIMULATE
@@ -171,7 +174,26 @@ func dump(samples: Int) -> Never {
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showWindow(); return true }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
     func windowDidChangeOcclusionState(_ n: Notification) { visibilityChanged() }
-    func popoverDidClose(_ n: Notification) { visibilityChanged() }
+    func popoverDidClose(_ n: Notification) {
+        if let m = outsideClicks { NSEvent.removeMonitor(m); outsideClicks = nil }
+        visibilityChanged()
+    }
+    /// A panel opened without bringing the app forward is not told about clicks and switches elsewhere, so it watches for them.
+    private func closeOnOutsideClick() {
+        guard outsideClicks == nil else { return }
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clicked(at: NSEvent.mouseLocation) }
+        }
+    }
+    /// The panel and its menu bar item answer clicks themselves.
+    private func clicked(at p: NSPoint) {
+        let own = [popover.contentViewController?.view.window, statusItem.button?.window]
+        if !own.contains(where: { $0?.frame.contains(p) == true }) { closePanel() }
+    }
+    @objc private func closePanel() { if popover.isShown { popover.performClose(nil) } }
+    @objc private func otherAppActivated(_ n: Notification) {
+        if n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication != .current { closePanel() }
+    }
 
     /// Hidden, covered, minimised or on another Space: no view updates and no animations at all.
     private func visibilityChanged() {
@@ -201,8 +223,11 @@ func dump(samples: Int) -> Never {
         b.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         b.title = "–"
         b.target = self; b.action = #selector(togglePopover)
+        b.sendAction(on: .leftMouseDown)         // like the system's own items; a pointer that drifts before release still counts
         popover.behavior = .transient; popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: Localized { CompactView(model: self.model, openWindow: { [weak self] in self?.showWindow() }, reportProblem: { [weak self] in self?.showReport() }) })
+        let panel = NSHostingController(rootView: Localized { CompactView(model: self.model, openWindow: { [weak self] in self?.showWindow() }, reportProblem: { [weak self] in self?.showReport() }) })
+        panel.sizingOptions = .preferredContentSize         // follows the language while the panel is open
+        popover.contentViewController = panel
         #if SIMULATE
         if defaults.bool(forKey: "showPopover") { popover.behavior = .applicationDefined }      // stays for a screenshot
         #endif
@@ -221,8 +246,12 @@ func dump(samples: Int) -> Never {
         guard let b = statusItem.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         popover.appearance = NSApp.effectiveAppearance     // not the menu bar's wallpaper-driven one
+        // Placed by this size. Left unset, macOS assumes a smaller panel, which then grows up over the menu bar
+        // and covers the item, so that clicking the item again cannot close it.
+        if let size = popover.contentViewController?.view.fittingSize { popover.contentSize = size }
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        closeOnOutsideClick()
         visibilityChanged()
     }
 
