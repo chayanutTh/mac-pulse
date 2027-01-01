@@ -4,19 +4,64 @@
 import AppKit
 import SwiftUI
 
+/// The look of the whole app; light and dark exist in each.
+enum Theme: String, CaseIterable, Identifiable {
+    case celadon, asanoha
+    var id: String { rawValue }
+}
+
+/// The chosen theme, remembered and applied everywhere at once.
+@MainActor final class Themes: ObservableObject {
+    static let shared = Themes()
+    @Published var theme: Theme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } }
+    private init() { theme = UserDefaults.standard.string(forKey: "theme").flatMap(Theme.init) ?? .celadon }
+}
+
+private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.celadon }
+extension EnvironmentValues { var theme: Theme { get { self[ThemeKey.self] } set { self[ThemeKey.self] = newValue } } }
+
 /// Celadon (ศิลาดล) glaze over a circuit board: jade ink, glaze greens, copper traces, vermilion for strain.
 struct Palette: Equatable {
+    /// Parts that share a colour in Celadon but have their own in another theme.
+    struct Roles: Equatable { let trace, cpu, compressed, battery, base, tip, cream, robe, robeInk, robeInkSoft: NSColor }
+    var theme = Theme.celadon
     let dark: Bool
-    let boardTop, boardBottom, crackle, ink, inkSoft, well, wellEdge, glazeLight, glaze, glazeDeep, ochre, copper, vermilion: NSColor
+    let boardTop, boardBottom, crackle: NSColor
+    var ink, inkSoft: NSColor
+    let well, wellEdge, glazeLight, glaze, glazeDeep, ochre, copper, vermilion: NSColor
+    let roles: Roles
 
     static let light = Palette(dark: false,
         boardTop: hex(0xE3EDE4), boardBottom: hex(0xC9DCD0), crackle: hex(0x5C8674), ink: hex(0x12302A), inkSoft: hex(0x3D5C52),
         well: hex(0xF3F8F2), wellEdge: hex(0x9DBAAC), glazeLight: hex(0x86BFA9), glaze: hex(0x4B957E), glazeDeep: hex(0x22614F),
-        ochre: hex(0xC0913A), copper: hex(0xAD5526), vermilion: hex(0xBE3325))
+        ochre: hex(0xC0913A), copper: hex(0xAD5526), vermilion: hex(0xBE3325),
+        roles: plain(trace: hex(0xAD5526), glaze: hex(0x4B957E)))
     static let dark = Palette(dark: true,
         boardTop: hex(0x12302A), boardBottom: hex(0x081915), crackle: hex(0x6FA692), ink: hex(0xE9F3EA), inkSoft: hex(0x9CBBAE),
         well: hex(0x0A201B), wellEdge: hex(0x31554A), glazeLight: hex(0xB5E3CF), glaze: hex(0x6DBBA0), glazeDeep: hex(0x2F7B66),
-        ochre: hex(0xE6C274), copper: hex(0xE59A62), vermilion: hex(0xF2745C))
+        ochre: hex(0xE6C274), copper: hex(0xE59A62), vermilion: hex(0xF2745C),
+        roles: plain(trace: hex(0xE59A62), glaze: hex(0x6DBBA0)))
+    /// Celadon has no robe or obi.
+    private static func plain(trace: NSColor, glaze: NSColor) -> Roles {
+        Roles(trace: trace, cpu: glaze, compressed: trace, battery: glaze, base: .black, tip: glaze, cream: .white, robe: .clear, robeInk: .black, robeInkSoft: .black)
+    }
+
+    static func of(_ theme: Theme, dark d: Bool) -> Palette {
+        switch theme {
+        case .celadon: d ? dark : light
+        case .asanoha: d ? asanohaDark : asanohaLight
+        }
+    }
+    static func of(_ theme: Theme, _ scheme: ColorScheme) -> Palette { of(theme, dark: scheme == .dark) }
+    /// The same palette for words that sit on the brown robe.
+    var onRobe: Palette {
+        guard theme == .asanoha else { return self }
+        var p = self; p.ink = roles.robeInk; p.inkSoft = roles.robeInkSoft; return p
+    }
+    /// The red of the obi, deep enough in both appearances for its check to read by lightness alone.
+    var obi: NSColor { Self.hex(dark ? 0xC8242C : 0xAF1220) }
+    /// Close to the limit. Asanoha then ties the obi check around the gauge, so the warning does not depend on telling its colours apart.
+    func strained(_ load: Double) -> Bool { theme == .asanoha && load >= 0.85 }
 
     static func hex(_ v: Int) -> NSColor {
         NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
@@ -27,6 +72,16 @@ struct Palette: Equatable {
         if load < 0.7 { return glaze.blended(withFraction: (load - 0.6) / 0.1, of: ochre) ?? ochre }
         if load < 0.85 { return ochre.blended(withFraction: (load - 0.7) / 0.15, of: copper) ?? copper }
         return copper.blended(withFraction: min(1, (load - 0.85) / 0.12), of: vermilion) ?? vermilion
+    }
+    /// Glazed ware shines; cloth hardly does.
+    func sheen(_ light: CGFloat) -> CGFloat { theme == .asanoha ? 0.10 : dark ? 0.16 : light }
+    /// A processor tube, from the surface down.
+    func tube(_ load: Double) -> [CGColor] {
+        guard theme == .asanoha else { return glazed(heat(load)) }
+        // Black, fading to orange at the end. The orange runs further down as the core gets busier, then turns red.
+        let busy = min(1, max(0, (load - 0.5) / 0.35)), tip = load < 0.85 ? roles.tip : obi
+        let middle = roles.base.blended(withFraction: 0.18 + 0.72 * busy, of: load < 0.85 ? copper : obi) ?? copper
+        return [tip.cgColor, middle.cgColor, roles.base.cgColor]
     }
     /// Glaze runs thin and pale at the top of a fill and pools darker at the bottom.
     func glazed(_ c: NSColor) -> [CGColor] {

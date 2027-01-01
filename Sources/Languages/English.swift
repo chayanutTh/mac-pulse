@@ -46,6 +46,7 @@ extension Strings {
         viewMenu: "View", followSystem: "Match System", light: "Light", dark: "Dark",
         windowMenu: "Window", openMainWindow: "Open Main Window", minimize: "Minimize", closeWindow: "Close Window",
         settings: "Settings", language: "Language", languageNote: "Applies right away, everywhere in the app.",
+        theme: "Theme", celadon: "Celadon", asanoha: "Asanoha",
         version: { "Version \($0)" }, aboutLine: "A live look at how your Mac is working",
         licenceLine: "Free software under GPL-3.0, with no warranty",
         editMenu: "Edit", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select All", helpMenu: "Help",

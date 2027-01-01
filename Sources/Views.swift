@@ -11,7 +11,8 @@ extension EnvironmentValues { var boardScale: CGFloat { get { self[ScaleKey.self
 struct BoardView: View {
     @ObservedObject var model: Model
     @Environment(\.colorScheme) private var scheme
-    private var p: Palette { scheme == .dark ? .dark : .light }
+    @Environment(\.theme) private var theme
+    private var p: Palette { .of(theme, scheme) }
 
     var body: some View {
         GeometryReader { geo in
@@ -24,7 +25,7 @@ struct BoardView: View {
                                      Tempo.bytes(n.diskIO.map { $0.a + $0.b }), Tempo.bytes(n.net?.a), Tempo.bytes(n.net?.b)]
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
-                Header(model: model, p: p).place(plan.header)
+                Header(model: model, p: p.onRobe).place(plan.header)
                 CPURegion(now: model.now, history: model.cpuHistory, wide: plan.parts.fans == 0, p: p).place(plan.cpu)
                 if plan.parts.fans > 0 { FanRegion(now: model.now, p: p).place(plan.fan) }
                 GPURegion(now: model.now, history: model.gpuHistory, p: p).place(plan.gpu)
@@ -124,13 +125,14 @@ extension Plan {
 
 private struct Backdrop: View, Equatable {
     let palette: Palette, plan: Plan
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.palette.dark == b.palette.dark && a.plan == b.plan }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.palette == b.palette && a.plan == b.plan }
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.boardTop.ui, palette.boardBottom.ui], startPoint: .top, endPoint: .bottom)
-            Image(nsImage: Crackle.tile(palette)).resizable(resizingMode: .tile)
-            Canvas { ctx, _ in
+            if palette.theme == .celadon { Image(nsImage: Crackle.tile(palette)).resizable(resizingMode: .tile) }
+            Canvas { ctx, size in
+                if palette.theme == .asanoha { dress(ctx, size); return }
                 for track in plan.bundles.joined() {
                     var path = Path(); path.addLines(track)
                     ctx.stroke(path, with: .color(palette.copper.ui.opacity(palette.dark ? 0.5 : 0.45)), lineWidth: 1)
@@ -141,6 +143,26 @@ private struct Backdrop: View, Equatable {
                 }
             }
         }
+    }
+
+    /// The kimono: its pattern, the cords that tie the parts together, and the robe across the shoulders.
+    private func dress(_ ctx: GraphicsContext, _ size: CGSize) {
+        Asanoha.draw(ctx, size, palette, side: 62 * plan.scale)
+        let cord = palette.roles.trace.ui, s = plan.scale
+        for bundle in plan.bundles {
+            for (k, track) in bundle.enumerated() {
+                var path = Path(); path.addLines(track)
+                ctx.stroke(path, with: .color(cord.opacity(k == 0 ? 0.65 : 0.4)), lineWidth: k == 0 ? 1.5 : 1)
+            }
+            for e in [bundle[0][0], bundle[0][bundle[0].count - 1]] {       // one knot for the whole cord
+                let w = 4.2 * s, h = 7.5 * s
+                var leaf = Path(); leaf.addLines([CGPoint(x: e.x, y: e.y - h), CGPoint(x: e.x + w, y: e.y), CGPoint(x: e.x, y: e.y + h), CGPoint(x: e.x - w, y: e.y)]); leaf.closeSubpath()
+                ctx.fill(leaf, with: .color(cord))
+            }
+        }
+        let hem = plan.header.maxY + 8 * s
+        ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: hem)), with: .color(palette.roles.robe.ui))
+        ctx.fill(Path(CGRect(x: 0, y: hem, width: size.width, height: 2)), with: .color(cord))
     }
 }
 
@@ -213,6 +235,7 @@ private struct Header: View {
             Spacer(minLength: 20)
             Detail("\(Machine.current.note.map { $0 + "   " } ?? "")\(Machine.current.chip)   \(Machine.current.memoryGB) GB   \(words.uptime(words.duration(minutes: Machine.uptimeMinutes)))", p)
         }
+        .foregroundStyle(p.ink.ui)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 }
@@ -231,7 +254,7 @@ private struct CPURegion: View {
                     Detail(words.temperature(now.cpuTemp), p)
                     Spacer(minLength: 8 * s)
                     Viz(GraphView.self) { v, pal in
-                        v.series = [.init(points: history, color: pal.glaze)]
+                        v.series = [.init(points: history, color: pal.roles.cpu)]
                     }
                     .frame(maxHeight: 116 * s)
                     Detail(words.lastMinute, p).padding(.top, 3)
@@ -381,11 +404,12 @@ private struct MemoryRegion: View {
             // sixteen chips; on this 16 GB machine each one is exactly 1 GB
             Viz(CellsView.self) { v, pal in
                 v.cols = 8; v.rows = 2
-                v.segments = m.map { [($0.app / $0.total, pal.glaze), ($0.wired / $0.total, pal.glazeDeep), ($0.compressed / $0.total, pal.copper)] } ?? []
+                v.segments = m.map { [($0.app / $0.total, pal.glaze), ($0.wired / $0.total, pal.glazeDeep), ($0.compressed / $0.total, pal.roles.compressed)] } ?? []
+                v.strained = pal.strained(m?.fraction ?? 0)
             }
             if let m {
                 HStack(spacing: 12 * s) {
-                    legend(words.appMemory, m.app, p.glaze); legend(words.wiredMemory, m.wired, p.glazeDeep); legend(words.compressedMemory, m.compressed, p.copper)
+                    legend(words.appMemory, m.app, p.glaze); legend(words.wiredMemory, m.wired, p.glazeDeep); legend(words.compressedMemory, m.compressed, p.roles.compressed)
                 }
                 Detail(words.swap(Fmt.gib(m.swapUsed), now.memoryTraffic.map(Fmt.speedText) ?? words.unavailable), p)
             }
@@ -420,6 +444,7 @@ private struct DiskRegion: View {
             Viz(CellsView.self) { v, pal in
                 v.cols = 1
                 v.segments = d.map { [($0.fraction, pal.heat($0.fraction - 0.1))] } ?? []
+                v.strained = pal.strained((d?.fraction ?? 0) - 0.1)
             }
             lane(words.read, now.diskIO?.a)
             lane(words.write, now.diskIO?.b)
@@ -468,12 +493,12 @@ private struct NetworkRegion: View {
                 Title(text: words.network, p: p)
                 HStack(alignment: .top, spacing: 14 * s) {
                     number("arrow.down", words.download, now.net?.a, p.glaze).frame(width: 104 * s, alignment: .leading)
-                    number("arrow.up", words.upload, now.net?.b, p.copper).frame(width: 104 * s, alignment: .leading)
+                    number("arrow.up", words.upload, now.net?.b, p.roles.trace).frame(width: 104 * s, alignment: .leading)
                 }
             }
             Viz(GraphView.self) { v, pal in
                 v.mirrored = true; v.scale = scale
-                v.series = [.init(points: down, color: pal.glaze), .init(points: up, color: pal.copper, below: true)]
+                v.series = [.init(points: down, color: pal.glaze), .init(points: up, color: pal.roles.trace, below: true)]
             }
             .overlay(alignment: .topLeading) { Detail(words.graphTop(Fmt.speedText(scale)), p) }
         }
@@ -513,7 +538,8 @@ private struct BatteryRegion: View {
             }
             Viz(CellsView.self) { v, pal in
                 v.cols = 3
-                v.segments = b.map { [($0.fraction, $0.fraction < 0.2 && !$0.onAC ? pal.vermilion : pal.glaze)] } ?? []
+                v.segments = b.map { [($0.fraction, $0.fraction < 0.2 && !$0.onAC ? pal.vermilion : pal.roles.battery)] } ?? []
+                v.strained = pal.theme == .asanoha && b.map { $0.fraction < 0.2 && !$0.onAC } == true
             }
             Detail(extra, p)
         }
@@ -523,21 +549,37 @@ private struct BatteryRegion: View {
 
 // MARK: Menu bar panel
 
+/// Asanoha: the robe behind the panel's first line, up into its arrow.
+private struct Collar: ViewModifier {
+    let p: Palette
+    func body(content: Content) -> some View {
+        if p.theme == .asanoha {
+            content.foregroundStyle(p.roles.robeInk.ui).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(alignment: .bottom) { p.roles.trace.ui.frame(height: 2) }
+                .background(p.roles.robe.ui.ignoresSafeArea())
+                .padding(.horizontal, -16).padding(.top, -16)
+        } else { content }
+    }
+}
+
 struct CompactView: View {
     @ObservedObject var model: Model
     let openWindow: () -> Void, reportProblem: () -> Void
     @Environment(\.language) private var language
     private var words: Strings { language.strings }
     @Environment(\.colorScheme) private var scheme
-    private var p: Palette { scheme == .dark ? .dark : .light }
+    @Environment(\.theme) private var theme
+    private var p: Palette { .of(theme, scheme) }
 
-    private func row(_ name: String, _ fraction: Double?, _ note: String, heat: Bool = true, flow: Double? = nil) -> some View {
+    private func row(_ name: String, _ fraction: Double?, _ note: String, heat: Bool = true, calm: KeyPath<Palette, NSColor> = \.glaze, flow: Double? = nil) -> some View {
         HStack(spacing: 10) {
             Text(name).uiFont(13, .semibold).frame(width: 86, alignment: .leading)
             VStack(spacing: 3) {
                 Viz(CellsView.self) { v, pal in
                     v.cols = 1
-                    v.segments = fraction.map { [($0, heat ? pal.heat($0) : pal.glaze)] } ?? []
+                    v.segments = fraction.map { [($0, heat ? pal.heat($0) : pal[keyPath: calm])] } ?? []
+                    v.strained = heat && pal.strained(fraction ?? 0)
                 }.frame(height: 9)
                 if let flow { Viz(FlowView.self) { v, _ in v.intensity = flow }.frame(height: 4) }
             }
@@ -563,7 +605,7 @@ struct CompactView: View {
     var body: some View {
         let n = model.now
         VStack(alignment: .leading, spacing: 3) {
-            Text(words.headline(model.state)).uiFont(15, .bold).padding(.bottom, 4)
+            Text(words.headline(model.state)).uiFont(15, .bold).modifier(Collar(p: p)).padding(.bottom, 4)
             row("CPU", n.cpu, n.cpuTemp.map { "\(Int($0.rounded())) °C" } ?? "", flow: Tempo.load(n.cpu))
             row("GPU", n.gpu, n.gpus.count > 1 ? words.busiestGPU : n.gpus.first?.temperature.map { "\(Int($0.rounded())) °C" } ?? "", flow: Tempo.load(n.gpu))
             row(words.memory, n.memory?.fraction, n.memory.map { "\(Fmt.gib($0.used)) GB" } ?? "", flow: Tempo.bytes(n.memoryTraffic, decades: 7))
@@ -572,12 +614,13 @@ struct CompactView: View {
             }
             row(words.disk, n.space?.fraction, n.space.map { words.diskFreeShort(Fmt.whole(($0.free / 1e9).rounded(.down), language)) } ?? "", heat: false)
             if !n.battery.isAbsent {
-                row(words.battery, n.battery.value?.fraction, n.battery.value.map { $0.charging ? words.chargingShort : $0.onAC ? words.pluggedShort : words.onBatteryShort } ?? "", heat: false)
+                row(words.battery, n.battery.value?.fraction, n.battery.value.map { $0.charging ? words.chargingShort : $0.onAC ? words.pluggedShort : words.onBatteryShort } ?? "", heat: false, calm: \.roles.battery)
             }
-            Rectangle().fill(p.copper.ui.opacity(0.5)).frame(height: 1).padding(.vertical, 5)
+            Rectangle().fill(p.roles.trace.ui.opacity(0.5)).frame(height: 1).padding(.vertical, 5)
             speeds(words.network, words.download, words.upload, n.net)
             speeds(words.disk, words.read, words.write, n.diskIO)
             LanguagePicker().pickerStyle(.segmented).padding(.top, 8)
+            ThemePicker().pickerStyle(.segmented).padding(.top, 4)
             HStack {
                 Button(words.openWindow, action: openWindow)
                 Spacer()
@@ -590,6 +633,6 @@ struct CompactView: View {
         .foregroundStyle(p.ink.ui)
         .padding(16)
         .frame(width: 388)
-        .background(LinearGradient(colors: [p.boardTop.ui, p.boardBottom.ui], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(Ground(palette: p).equatable().ignoresSafeArea())
     }
 }

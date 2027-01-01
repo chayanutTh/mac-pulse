@@ -4,7 +4,7 @@
 # Runs every check that needs no screen: hardware decoding, words in each language, and sending a report.
 # The relay has its own: python3 report-relay/tests/run.py (needs Docker).
 set -uo pipefail
-cd "$(dirname "$0")/../.."; T="$(mktemp -d)"; S=(Sources/{Report,Sampler,Machine,Model,Strings,Theme,Viz}.swift Sources/Languages/*.swift)
+cd "$(dirname "$0")/../.."; T="$(mktemp -d)"; S=(Sources/{Report,Sampler,Machine,Model,Strings,Theme,Asanoha,Viz}.swift Sources/Languages/*.swift)
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$T"' EXIT
 swiftc -swift-version 5 Sources/{Sampler,Machine}.swift probe/checks/main.swift -o "$T/hardware" 2>"$T/1" & A=$!
 swiftc -swift-version 5 -parse-as-library "${S[@]}" probe/checks/words.swift -o "$T/words" 2>"$T/2" & B=$!

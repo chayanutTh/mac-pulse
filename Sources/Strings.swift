@@ -93,6 +93,7 @@ struct Strings: Sendable {
     let viewMenu, followSystem, light, dark: String
     let windowMenu, openMainWindow, minimize, closeWindow: String
     let settings, language, languageNote: String
+    let theme, celadon, asanoha: String
     let version: @Sendable (_ number: String) -> String
     let aboutLine: String
     let licenceLine: String
@@ -129,11 +130,12 @@ extension Strings {
 
 // MARK: Use in views
 
-/// Root of every window: hands the chosen language down and redraws the words when it changes.
+/// Root of every window: hands the chosen language and theme down and redraws when either changes.
 struct Localized<Content: View>: View {
     @ObservedObject private var localizer = Localizer.shared
+    @ObservedObject private var themes = Themes.shared
     @ViewBuilder let content: () -> Content
-    var body: some View { content().environment(\.language, localizer.language).environment(\.locale, localizer.language.locale) }
+    var body: some View { content().environment(\.language, localizer.language).environment(\.locale, localizer.language.locale).environment(\.theme, themes.theme) }
 }
 
 private struct LanguageKey: EnvironmentKey { static let defaultValue = Language.en }

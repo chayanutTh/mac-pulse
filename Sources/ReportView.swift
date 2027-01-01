@@ -10,7 +10,8 @@ struct ReportView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var copied = false
     private var words: Strings { language.strings }
-    private var p: Palette { scheme == .dark ? .dark : .light }
+    @Environment(\.theme) private var theme
+    private var p: Palette { .of(theme, scheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -20,7 +21,7 @@ struct ReportView: View {
         .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 24)
         .frame(width: 500, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(LinearGradient(colors: [p.boardTop.ui, p.boardBottom.ui], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(Ground(palette: p).equatable().ignoresSafeArea())
         .onChange(of: draft.report) { _ in copied = false }
     }
 

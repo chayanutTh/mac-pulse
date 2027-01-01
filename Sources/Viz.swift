@@ -42,7 +42,7 @@ final class Glide: NSObject, CALayerDelegate {
     func action(for layer: CALayer, forKey event: String) -> CAAction? {
         switch event {
         case "position", "bounds", "opacity", "strokeEnd": return Step(layer.value(forKey: event))
-        case "backgroundColor", "colors":                   // colours cannot be added up; a steady cross-fade
+        case "backgroundColor", "colors", "locations":                   // colours cannot be added up; a steady cross-fade
             let a = CABasicAnimation(keyPath: event)
             a.fromValue = (layer.presentation() ?? layer).value(forKey: event)
             a.duration = 1; a.timingFunction = CAMediaTimingFunction(name: .linear); a.preferredFrameRateRange = evenCadence
@@ -218,7 +218,7 @@ final class TraceView: VizView {
     override func rebuild() {
         clear(); stale = false
         guard let layer else { return }
-        beads = routes.map { r in r.tracks.enumerated().map { Beads(layer, path: $1, color: pal.copper, rank: $0, width: $0 == 0 ? 3.5 : 2) } }
+        beads = routes.map { r in r.tracks.enumerated().map { Beads(layer, path: $1, color: pal.roles.trace, rank: $0, width: $0 == 0 ? 3.5 : 2) } }
     }
     override func apply(animated: Bool) {
         if stale { still { rebuild() } }
@@ -240,7 +240,7 @@ final class CounterView: VizView {
 
     /// Digits 0–9 three times over, so that 9 → 0 rolls on by one step instead of back by nine.
     private static func strip(_ size: CGFloat, _ p: Palette) -> (CGImage, CGFloat, CGFloat) {
-        let key = "\(size) \(p.dark)"
+        let key = "\(size) \(p.theme) \(p.dark)"
         if let c = cache[key] { return c }
         if cache.count > 24 { cache = [:] }                 // live resizing leaves old sizes behind
         let f = font(size), w = cell(size), pitch = ceil(f.capHeight * 1.28), h = pitch * 30
@@ -302,7 +302,7 @@ final class CounterView: VizView {
 
 final class CoresView: VizView {
     var cores: [CoreLoad] = [], groups: [Machine.CoreGroup] = [], language = Language.en
-    private var tubes: [(fill: CAGradientLayer, label: CATextLayer?, height: CGFloat)] = []
+    private var tubes: [(fill: CAGradientLayer, obi: CALayer?, label: CATextLayer?, height: CGFloat)] = []
     private var captions: [CATextLayer] = [], captionRoom: [CGFloat] = []
     private var built: [Int] = []
     private var captionLanguage: Language?
@@ -356,10 +356,16 @@ final class CoresView: VizView {
             fill.bounds = CGRect(x: 0, y: 0, width: w, height: h)
             fill.position = CGPoint(x: 0, y: h)
             well.addSublayer(fill)
+            var obi: CALayer?
+            if pal.theme == .asanoha {
+                let side = w / (w < 16 ? 2 : 4)
+                let band = Asanoha.band(CGRect(x: 0, y: side, width: w, height: side * 4), rows: 4, pal)
+                band.opacity = 0; fill.addSublayer(band); obi = band
+            }
             // the sheen of glaze on a rounded surface
             let sheen = CAGradientLayer(), white = NSColor.white
             sheen.frame = well.bounds; sheen.startPoint = CGPoint(x: 0, y: 0.5); sheen.endPoint = CGPoint(x: 1, y: 0.5)
-            sheen.colors = [white.withAlphaComponent(0), white.withAlphaComponent(pal.dark ? 0.16 : 0.42), white.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.10)].map(\.cgColor)
+            sheen.colors = [white.withAlphaComponent(0), white.withAlphaComponent(pal.sheen(0.42)), white.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.10)].map(\.cgColor)
             sheen.locations = [0.06, 0.24, 0.46, 1]
             well.addSublayer(sheen)
             layer?.addSublayer(well)
@@ -372,7 +378,7 @@ final class CoresView: VizView {
                 t.frame = CGRect(x: left - 6, y: y + h + 3, width: w + 12, height: 14)
                 layer?.addSublayer(t); label = t
             }
-            tubes.append((fill, label, h))
+            tubes.append((fill, obi, label, h))
         }
     }
     private func caption(_ i: Int, x: CGFloat, y: CGFloat, room: CGFloat, centred: Bool) {
@@ -386,7 +392,12 @@ final class CoresView: VizView {
         if cores.map(\.group) != built { rebuild() }
         for (tube, c) in zip(tubes, cores) {
             tube.fill.position = CGPoint(x: 0, y: tube.height * (1 - c.load))
-            tube.fill.colors = pal.glazed(pal.heat(c.load))
+            tube.fill.colors = pal.tube(c.load)
+            if let obi = tube.obi {
+                // the fade is as long as the fill, so that a short tube is black with an orange end too
+                tube.fill.locations = [0, NSNumber(value: c.load * 0.42), NSNumber(value: max(0.01, c.load * 0.92))]
+                let on: Float = pal.strained(c.load) ? 1 : 0; if obi.opacity != on { obi.opacity = on }
+            }
             if let label = tube.label { still { label.string = "\(Fmt.percent(c.load))" } }
         }
         let words = language.strings
@@ -425,7 +436,7 @@ final class TilesView: VizView {
             let x = CGFloat(block) * (CGFloat(colsPerBlock) * (w + gap) - gap + blockGap) + CGFloat(col) * (w + gap)
             let frame = CGRect(x: x, y: bounds.height - CGFloat(row + 1) * (h + gap) + gap, width: w, height: h)
             let base = CALayer(), lit = CALayer()
-            base.frame = frame; base.cornerRadius = min(w, h) * 0.24
+            base.frame = frame; base.cornerRadius = min(w, h) * (pal.theme == .asanoha ? 0.08 : 0.24)
             base.backgroundColor = pal.well.cgColor; base.borderColor = pal.wellEdge.withAlphaComponent(0.7).cgColor; base.borderWidth = 0.75
             lit.frame = frame; lit.cornerRadius = base.cornerRadius; lit.opacity = 0
             layer?.addSublayer(base); layer?.addSublayer(lit); tiles.append(lit)
@@ -433,10 +444,22 @@ final class TilesView: VizView {
     }
     override func apply(animated: Bool) {
         let n = Fmt.percent(value ?? 0), color = pal.heat(value ?? 0)
+        if pal.strained(value ?? 0) { return check(n) }
         for (i, t) in tiles.enumerated() {
             let on: Float = i < n ? 1 : 0
             if t.opacity != on { t.opacity = on }
+            if t.borderWidth != 0 { t.borderWidth = 0 }
             if i < n { t.backgroundColor = (color.blended(withFraction: Double(i * 37 % 11) / 45, of: .white) ?? color).cgColor }
+        }
+    }
+    /// The whole strip becomes the red and white of the obi. Every tile still counts as one percent.
+    private func check(_ n: Int) {
+        let rows = bounds.height >= 20 ? 5 : bounds.height >= 9 ? 2 : 1, perBlock = 10 / rows
+        for (i, t) in tiles.enumerated() {
+            let on: Float = i < n ? 1 : 0, red = (i / 10 * perBlock + i % 10 / rows + i % 10 % rows).isMultiple(of: 2)
+            if t.opacity != on { t.opacity = on }
+            guard i < n else { continue }
+            t.backgroundColor = (red ? pal.obi : pal.roles.cream).cgColor; t.borderColor = pal.obi.cgColor; t.borderWidth = 1
         }
     }
 }
@@ -446,9 +469,11 @@ final class TilesView: VizView {
 final class CellsView: VizView {
     var cols = 8, rows = 1
     var segments: [(fraction: Double, color: NSColor)] = []
-    private var cells: [[CALayer]] = []
+    /// Close to the limit: a band of the obi check lies over the filled part.
+    var strained = false
+    private var cells: [[CALayer]] = [], obi: [CALayer] = []
     override func rebuild() {
-        clear(); cells = []
+        clear(); cells = []; obi = []
         let gap: CGFloat = cols * rows == 1 ? 0 : 5
         let w = (bounds.width - gap * CGFloat(cols - 1)) / CGFloat(cols), h = (bounds.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
         for i in 0..<cols * rows {
@@ -460,9 +485,15 @@ final class CellsView: VizView {
             cells.append((0..<3).map { _ in
                 let s = CALayer(); s.anchorPoint = .zero; s.bounds = CGRect(x: 0, y: 0, width: 0, height: h); c.addSublayer(s); return s
             })
+            if pal.theme == .asanoha {
+                let tall = h < 14 ? h : (h * 0.44).rounded(), clip = CALayer()
+                clip.anchorPoint = .zero; clip.bounds = CGRect(x: 0, y: 0, width: 0, height: h); clip.masksToBounds = true; clip.opacity = 0
+                clip.addSublayer(Asanoha.band(CGRect(x: 0, y: (h - tall) / 2, width: w, height: tall), rows: 2, pal))
+                c.addSublayer(clip); obi.append(clip)
+            }
             let sheen = CAGradientLayer(), white = NSColor.white
             sheen.frame = c.bounds
-            sheen.colors = [white.withAlphaComponent(0), white.withAlphaComponent(pal.dark ? 0.16 : 0.30), white.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.12)].map(\.cgColor)
+            sheen.colors = [white.withAlphaComponent(0), white.withAlphaComponent(pal.sheen(0.30)), white.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.12)].map(\.cgColor)
             sheen.locations = [0.04, 0.22, 0.46, 1]
             c.addSublayer(sheen)
         }
@@ -479,6 +510,11 @@ final class CellsView: VizView {
                 part.bounds = CGRect(x: 0, y: 0, width: w * (hi - lo), height: h)
                 if k < segments.count { part.backgroundColor = segments[k].color.cgColor }
                 start += f
+            }
+            if i < obi.count {
+                let on: Float = strained ? 1 : 0
+                if obi[i].opacity != on { obi[i].opacity = on }
+                obi[i].bounds = CGRect(x: 0, y: 0, width: w * min(1, max(0, start * n - Double(i))), height: h)
             }
         }
     }
@@ -499,7 +535,7 @@ final class FanView: VizView {
         let step = r * .pi * 1.5 / 60
         let track = shape(), lit = shape()
         for l in [track, lit] { l.path = arc; l.lineWidth = d * 0.05; l.lineDashPattern = [2.2, NSNumber(value: step - 2.2 - 0.036)] }
-        track.strokeColor = pal.wellEdge.cgColor; lit.strokeColor = pal.copper.cgColor; lit.strokeEnd = 0
+        track.strokeColor = pal.wellEdge.cgColor; lit.strokeColor = pal.roles.trace.cgColor; lit.strokeEnd = 0
         self.lit = lit
         let plate = CALayer(), pr = r - d * 0.065
         plate.frame = CGRect(x: c.x - pr, y: c.y - pr, width: pr * 2, height: pr * 2)
@@ -514,7 +550,7 @@ final class FanView: VizView {
     }
     override func apply(animated: Bool) {
         lit?.strokeEnd = fan?.fraction ?? 0
-        lit?.strokeColor = pal.copper.cgColor
+        lit?.strokeColor = pal.roles.trace.cgColor
         rotor?.opacity = fan == nil ? 0.35 : 1
         // Real speed would only blur, so the drawing turns 60 times slower — still exactly proportional.
         drift?.set(velocity: (fan?.rpm ?? 0) / 60 / 60 * 2 * .pi, moving: Self.moving)
@@ -545,7 +581,7 @@ final class FanView: VizView {
         let hr = CGRect(x: -hub, y: -hub, width: hub * 2, height: hub * 2)
         g.setFillColor(p.glazeDeep.cgColor); g.fillEllipse(in: hr)
         g.setStrokeColor(p.glazeLight.withAlphaComponent(0.7).cgColor); g.setLineWidth(1.2); g.strokeEllipse(in: hr.insetBy(dx: hub * 0.22, dy: hub * 0.22))
-        g.setFillColor(p.copper.cgColor); g.fillEllipse(in: CGRect(x: -hub * 0.2, y: -hub * 0.2, width: hub * 0.4, height: hub * 0.4))
+        g.setFillColor(p.roles.trace.cgColor); g.fillEllipse(in: CGRect(x: -hub * 0.2, y: -hub * 0.2, width: hub * 0.4, height: hub * 0.4))
         return g.makeImage()
     }
 }
@@ -560,9 +596,9 @@ final class FlowView: VizView {
         guard let layer else { return }
         let line = CALayer()
         line.frame = CGRect(x: 0, y: bounds.midY - 0.5, width: bounds.width, height: 1)
-        line.backgroundColor = pal.copper.withAlphaComponent(0.45).cgColor
+        line.backgroundColor = pal.roles.trace.withAlphaComponent(0.45).cgColor
         layer.addSublayer(line)
-        beads = Beads(layer, path: [CGPoint(x: 0, y: bounds.midY), CGPoint(x: bounds.width, y: bounds.midY)], color: pal.copper, width: min(4.5, bounds.height))
+        beads = Beads(layer, path: [CGPoint(x: 0, y: bounds.midY), CGPoint(x: bounds.width, y: bounds.midY)], color: pal.roles.trace, width: min(4.5, bounds.height))
     }
     override func apply(animated: Bool) { beads?.drive(intensity) }
 }
@@ -669,11 +705,12 @@ final class GraphView: VizView {
 
 struct Viz<V: VizView>: NSViewRepresentable {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
     let update: (V, Palette) -> Void
     init(_ type: V.Type, _ update: @escaping (V, Palette) -> Void) { self.update = update }
     func makeNSView(context: Context) -> V { V(frame: .zero) }
     func updateNSView(_ v: V, context: Context) {
-        let p = scheme == .dark ? Palette.dark : .light
+        let p = Palette.of(theme, scheme)
         update(v, p)
         v.pal = p
         v.update()

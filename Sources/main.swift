@@ -49,7 +49,7 @@ func dump(samples: Int) -> Never {
     private var activity: NSObjectProtocol?
     private var reportOpened = false
     private var ownTitles = Set<String>()
-    private var languageWatch: AnyCancellable?
+    private var languageWatch: AnyCancellable?, themeWatch: AnyCancellable?
     private lazy var settings: NSWindow = panel(SettingsView())
     private lazy var about: NSWindow = panel(AboutView())
     private lazy var draft = ReportDraft(diagnostics: .current(model.now, Localizer.shared.language))
@@ -62,6 +62,7 @@ func dump(samples: Int) -> Never {
         buildWindow(); buildStatusItem()
         // Delivers the current language now and every later choice as it is made.
         languageWatch = Localizer.shared.$language.sink { [weak self] l in MainActor.assumeIsolated { self?.speak(l) } }
+        themeWatch = Themes.shared.$theme.dropFirst().sink { [weak self] t in MainActor.assumeIsolated { self?.dress(t) } }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(motionPreferenceChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         motionPreferenceChanged()
@@ -138,8 +139,14 @@ func dump(samples: Int) -> Never {
         w.styleMask = [.titled, .closable, .fullSizeContentView]; w.isReleasedWhenClosed = false
         w.titlebarAppearsTransparent = true; w.center()
         // The title bar shows this wherever SwiftUI's own background does not reach under it.
-        w.backgroundColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? Palette.dark.boardTop : Palette.light.boardTop }
+        w.backgroundColor = ground(Themes.shared.theme)
         return w
+    }
+    private func ground(_ theme: Theme) -> NSColor {
+        NSColor(name: nil) { Palette.of(theme, dark: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua).boardTop }
+    }
+    private func dress(_ theme: Theme) {
+        for w in [settings, about] + (reportOpened ? [report] : []) { w.backgroundColor = ground(theme) }
     }
     @objc private func showSettings() { settings.makeKeyAndOrderFront(nil) }
     @objc private func openSupport(_ item: NSMenuItem) { if let url = item.representedObject as? URL { NSWorkspace.shared.open(url) } }

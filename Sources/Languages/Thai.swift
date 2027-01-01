@@ -44,6 +44,7 @@ extension Strings {
         viewMenu: "มุมมอง", followSystem: "ตามระบบ", light: "สว่าง", dark: "มืด",
         windowMenu: "หน้าต่าง", openMainWindow: "เปิดหน้าต่างหลัก", minimize: "ย่อหน้าต่าง", closeWindow: "ปิดหน้าต่าง",
         settings: "การตั้งค่า", language: "ภาษา", languageNote: "เปลี่ยนทันทีทั้งแอป",
+        theme: "ธีม", celadon: "ศิลาดล", asanoha: "อาซาโนฮะ",
         version: { "เวอร์ชัน \($0)" }, aboutLine: "ดูการทำงานของเครื่อง Mac แบบสด",
         licenceLine: "ซอฟต์แวร์เสรี สัญญาอนุญาต GPL-3.0 ไม่มีการรับประกัน",
         editMenu: "แก้ไข", undo: "เลิกทำ", redo: "ทำซ้ำ", cut: "ตัด", copy: "คัดลอก", paste: "วาง", selectAll: "เลือกทั้งหมด", helpMenu: "วิธีใช้",

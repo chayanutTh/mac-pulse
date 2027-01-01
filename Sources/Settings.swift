@@ -22,13 +22,27 @@ struct LanguagePicker: View {
     }
 }
 
+/// The looks of the app, named in the current language.
+struct ThemePicker: View {
+    @ObservedObject private var themes = Themes.shared
+    @Environment(\.language) private var language
+    var body: some View {
+        Picker(language.strings.theme, selection: $themes.theme) {
+            Text(language.strings.celadon).tag(Theme.celadon)
+            Text(language.strings.asanoha).tag(Theme.asanoha)
+        }
+        .labelsHidden()
+    }
+}
+
 private struct Plate: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
-        let p: Palette = scheme == .dark ? .dark : .light
+        let p = Palette.of(theme, scheme)
         content.foregroundStyle(p.ink.ui).padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 28)
             .frame(width: 360, alignment: .leading)
-            .background(LinearGradient(colors: [p.boardTop.ui, p.boardBottom.ui], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+            .background(Ground(palette: p).equatable().ignoresSafeArea())
     }
 }
 
@@ -39,6 +53,9 @@ struct SettingsView: View {
             Text(language.strings.language).uiFont(15, .bold)
             LanguagePicker().pickerStyle(.radioGroup)
             Text(language.strings.languageNote).uiFont(12).opacity(0.8)
+            Divider().padding(.vertical, 4)
+            Text(language.strings.theme).uiFont(15, .bold)
+            ThemePicker().pickerStyle(.radioGroup)
             if !Support.pages.isEmpty {
                 Divider().padding(.vertical, 4)
                 Text(language.strings.support).uiFont(15, .bold)

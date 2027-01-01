@@ -44,6 +44,7 @@ extension Strings {
         viewMenu: "显示", followSystem: "跟随系统", light: "浅色", dark: "深色",
         windowMenu: "窗口", openMainWindow: "打开主窗口", minimize: "最小化", closeWindow: "关闭窗口",
         settings: "设置", language: "语言", languageNote: "立即生效，适用于整个 App。",
+        theme: "主题", celadon: "青瓷", asanoha: "麻叶纹",
         version: { "版本 \($0)" }, aboutLine: "实时查看 Mac 的运行状况",
         licenceLine: "自由软件，采用 GPL-3.0 许可证，不提供任何担保",
         editMenu: "编辑", undo: "撤销", redo: "重做", cut: "剪切", copy: "拷贝", paste: "粘贴", selectAll: "全选", helpMenu: "帮助",

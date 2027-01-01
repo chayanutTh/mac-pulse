@@ -3,13 +3,28 @@
 **English** · [ไทย](README.th.md) · [简体中文](README.zh-CN.md)
 
 A live view of how your Mac is working: CPU, GPU, memory, fans, disk, network, battery and temperatures.
-A native SwiftUI app with no third-party libraries and no sudo, in English, Thai and Simplified Chinese.
+A native SwiftUI app with no third-party libraries and no sudo, in English, Thai and Simplified Chinese. It comes in two colour themes, Celadon and Asanoha, each in light and dark.
 
 ![Mac Pulse in English](screenshots/en-dark.png)
 
-| Light | Menu bar panel |
+## Themes
+
+| Celadon, light | Celadon, dark |
 | --- | --- |
-| ![](screenshots/en-light.png) | ![](screenshots/en-panel.png) |
+| ![Celadon, light](screenshots/en-light.png) | ![Celadon, dark](screenshots/en-dark.png) |
+| **Asanoha, light** | **Asanoha, dark** |
+| ![Asanoha, light](screenshots/en-asanoha-light.png) | ![Asanoha, dark](screenshots/en-asanoha-dark.png) |
+
+- **Celadon** (the default): green glaze with fine crackle, and copper traces.
+- **Asanoha:** a pink kimono with the traditional Japanese hemp-leaf pattern, green cords and a dark brown robe. A red and white check marks anything close to its limit.
+
+**To switch:** choose Celadon or Asanoha in the menu bar panel or in Settings (⌘,). Light and dark are in the View menu. Changes apply at once and are remembered.
+
+## Menu bar panel
+
+<img src="screenshots/en-panel.png" width="414" alt="Mac Pulse menu bar panel">
+
+## On other Macs
 
 The same app on other Macs, with **simulated data**: a 32-core Ultra and an Intel Mac with two GPUs, at the smallest window size.
 
@@ -37,6 +52,7 @@ This makes `dist/Mac Pulse.app`, which runs on both Apple silicon and Intel.
 - **Close only the window:** the red button or ⌘W. The app stays in the menu bar; click the figure there for a compact view or to open the window again.
 - **Quit:** ⌘Q, or Quit in the menu bar panel
 - **Language:** Settings (⌘,) or the menu bar panel. The first launch is in English. A change applies at once and is remembered. Right-click menus that belong to macOS follow at the next launch.
+- **Theme:** Settings (⌘,) or the menu bar panel. See [Themes](#themes).
 - **Light or dark:** the View menu. It matches the system by default.
 
 ### If macOS blocks the app
@@ -60,6 +76,8 @@ All motion comes from real readings: slow or still when idle, faster and denser 
 | Fan | % is the current speed against the maximum the hardware reports. The picture turns 60 times slower than the real fan. 0% means the fan is stopped, which is normal when the Mac is cool. |
 | Beads on the copper traces | Their speed follows the load of the part the trace surrounds. Disk, network and memory use a logarithmic scale. |
 
+The colours above are those of Celadon. In Asanoha the CPU tubes are black with an orange end and the traces are green cords. From 85% load, the CPU cores, GPU and memory also show a red and white check.
+
 - Disk % is the space used in the whole container, system and swap included, so it can be about 1% above `df`.
 - Memory is counted like "Memory Used" in Activity Monitor.
 - Network counts physical ports only (Wi-Fi, Ethernet), so VPN traffic is not counted twice.
@@ -70,7 +88,7 @@ All motion comes from real readings: slow or still when idle, faster and denser 
 ## Privacy
 
 - Mac Pulse connects to the internet only when you press Send in Report a Problem. It has no analytics, accounts or update check.
-- Readings stay on your Mac. Only your settings are saved: language, appearance and window position.
+- Readings stay on your Mac. Only your settings are saved: language, theme, appearance and window position.
 - A report contains what you typed and, unless you switch them off, these details: app version, Mac model identifier, chip, macOS version, language, and which sensors could not be read.
 - It never adds the serial number, user name, computer name, file paths or IP address. Like any internet connection, sending does show your IP address to the server; the report service uses it in memory to limit abuse and does not store it.
 - **Reports are posted publicly** as GitHub issues. A contact you add is not: only the developer sees it, and it is deleted with the stored report 30 days after the issue is made.
